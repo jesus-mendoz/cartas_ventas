@@ -1,0 +1,7 @@
+Aquí van las cartas con fotos.
+
+1. En creador.html, pulsa "Crear enlace". Si la carta tiene fotos, se descarga un archivo .js.
+2. Mueve ese archivo a esta carpeta, sin cambiarle el nombre.
+3. Vuelve a publicar tu página y envía el enlace al cliente.
+
+Guarda estos archivos: sirven para corregir la carta después.

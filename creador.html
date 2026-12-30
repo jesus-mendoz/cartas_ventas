@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Creador de cartas</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 20px 60px; background: #fbf1ef; color: #40272c; font: 1rem/1.5 'Segoe UI', system-ui, sans-serif; }
+    main { max-width: 640px; margin: auto; }
+    h1 { margin: 0 0 4px; font: normal 2rem/1.2 Georgia, serif; color: #8c1c2f; }
+    .ayuda { margin: 0 0 24px; color: #80595f; }
+    label { display: block; margin-bottom: 16px; font-weight: 600; }
+    input, textarea { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid #c9a5a8; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-weight: 400; }
+    textarea { min-height: 150px; resize: vertical; }
+    fieldset { margin: 0 0 20px; padding: 16px 20px 20px; border: 1px solid #dfc3c4; border-radius: 8px; background: #fffdf9; }
+    legend { padding: 0 8px; font-weight: 600; color: #8c1c2f; }
+    button { min-height: 44px; padding: 0 18px; border: 1px solid #8c1c2f; border-radius: 6px; background: transparent; color: #8c1c2f; font: inherit; cursor: pointer; }
+    button[type=submit] { background: #8c1c2f; color: #fff; }
+    :focus-visible { outline: 3px solid #c9626f; outline-offset: 2px; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    #estado { min-height: 1.5em; margin: 0; }
+    input[type=checkbox] { display: inline-block; width: 20px; height: 20px; margin: 0 8px 0 0; vertical-align: -4px; }
+    input[type=file] { padding: 8px; }
+    .miniatura { display: block; max-width: 140px; max-height: 140px; margin: 0 0 10px; border: 6px solid #fff; box-shadow: 0 2px 8px rgba(70, 35, 8, .3); }
+    .foto-puesta { margin-bottom: 16px; }
+    details { margin-bottom: 24px; }
+    summary { min-height: 32px; margin-bottom: 8px; color: #8c1c2f; cursor: pointer; }
+    small { font-weight: 400; color: #80595f; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Creador de cartas</h1>
+    <p class="ayuda">Escribe el contenido y crea el enlace para tu cliente. Deja una línea vacía entre párrafos.</p>
+
+    <details>
+      <summary>Corregir una carta que ya hice</summary>
+      <label>Archivo de la carta (si tiene fotos) <input type="file" id="abrir-archivo" accept=".js" /></label>
+      <label>O pega el enlace (si no tiene fotos) <input id="abrir-enlace" /></label>
+    </details>
+
+    <form id="formulario">
+      <label>Dirección de tu página publicada
+        <input id="sitio" type="url" placeholder="https://tu-pagina.netlify.app" />
+        <small>Se guarda en este navegador. Si la dejas vacía, el enlace usa la ubicación actual.</small>
+      </label>
+      <label>Título de la portada <input id="titulo" required placeholder="Una carta para Ana" /></label>
+      <label>Indicación bajo el sobre <input id="indicacion" required value="Toca el corazón para abrirla" /></label>
+      <label><input type="checkbox" id="musica" checked />Música de cajita musical</label>
+
+      <div id="paginas"></div>
+      <div class="acciones"><button type="button" id="agregar">Agregar página</button></div>
+
+      <fieldset>
+        <legend>Contador de tiempo juntos</legend>
+        <label>Fecha de inicio <input type="date" id="desde" /><small>Déjala vacía si no quieres contador.</small></label>
+        <label>Texto encima del contador <input id="etiqueta" value="Llevamos juntos" /></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Cofre sorpresa</legend>
+        <label><input type="checkbox" id="con-cofre" checked />Terminar con el cofre y la pregunta</label>
+        <div id="cofre">
+          <label>Pregunta <input id="pregunta" required value="¿Quieres ser mi San Valentín?" /></label>
+          <label>Botón que acepta <input id="si" required value="Sí" /></label>
+          <label>Botón que se escapa <input id="no" required value="No" /></label>
+          <label>Mensaje al aceptar <input id="respuesta" required value="¡Sabía que dirías que sí! Eres mi mayor tesoro." /></label>
+        </div>
+      </fieldset>
+
+      <div class="acciones">
+        <button type="button" id="ver">Ver carta</button>
+        <button type="submit">Crear enlace</button>
+      </div>
+      <label id="resultado" hidden>Enlace de la carta <input id="enlace" readonly /></label>
+      <p id="estado" role="status"></p>
+    </form>
+  </main>
+
+  <template id="plantilla">
+    <fieldset>
+      <legend></legend>
+      <label>Título de la página <input class="p-titulo" required /></label>
+      <label>Texto <textarea class="p-texto" required></textarea></label>
+      <label>Foto (opcional) <input type="file" class="p-foto" accept="image/*" /></label>
+      <div class="foto-puesta" hidden>
+        <img class="miniatura" alt="Foto elegida" />
+        <label>Texto bajo la foto <input class="p-pie" /></label>
+        <button type="button" class="quitar-foto">Quitar foto</button>
+      </div>
+      <button type="button" class="quitar">Quitar página</button>
+    </fieldset>
+  </template>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let idCarta = ''; // se conserva al corregir, para que el enlace del cliente no cambie
+    let vista = null;
+    let fotosCargando = 0;
+
+    // Al editar, oculta el enlace anterior para no enviar uno desactualizado
+    function limpiar() {
+      $('resultado').hidden = true;
+      $('estado').textContent = '';
+    }
+
+    /* ---------- Páginas y fotos ---------- */
+    function numerar() {
+      const paginas = [...$('paginas').children];
+      paginas.forEach((p, i) => {
+        p.querySelector('legend').textContent = `Página ${i + 1}`;
+        p.querySelector('.quitar').hidden = paginas.length === 1;
+      });
+    }
+
+    function ponerFoto(bloque, foto) {
+      bloque.foto = foto;
+      bloque.querySelector('.foto-puesta').hidden = !foto;
+      if (foto) bloque.querySelector('.miniatura').src = foto;
+      else bloque.querySelector('.miniatura').removeAttribute('src');
+      bloque.querySelector('.p-foto').value = '';
+    }
+
+    // Reduce la foto para que la carta abra rápido en el celular
+    async function reducirFoto(archivo) {
+      const url = URL.createObjectURL(archivo);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const escala = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+        const lienzo = document.createElement('canvas');
+        lienzo.width = Math.round(img.naturalWidth * escala);
+        lienzo.height = Math.round(img.naturalHeight * escala);
+        const c = lienzo.getContext('2d');
+        c.fillStyle = '#fff';
+        c.fillRect(0, 0, lienzo.width, lienzo.height);
+        c.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+        return lienzo.toDataURL('image/jpeg', .82);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function agregarPagina(datos = {}) {
+      const p = $('plantilla').content.firstElementChild.cloneNode(true);
+      p.querySelector('.p-titulo').value = datos.titulo || '';
+      p.querySelector('.p-texto').value = (datos.parrafos || []).join('\n\n');
+      p.querySelector('.p-pie').value = datos.pie || '';
+      ponerFoto(p, datos.foto || '');
+      p.querySelector('.p-foto').addEventListener('change', async (e) => {
+        const archivo = e.target.files[0];
+        if (!archivo) return;
+        fotosCargando++;
+        try {
+          ponerFoto(p, await reducirFoto(archivo));
+        } catch {
+          e.target.value = '';
+          $('estado').textContent = 'No se pudo abrir esa foto. Usa una en formato JPG o PNG.';
+          alert($('estado').textContent);
+        } finally {
+          fotosCargando--;
+        }
+      });
+      p.querySelector('.quitar-foto').addEventListener('click', () => { ponerFoto(p, ''); limpiar(); });
+      p.querySelector('.quitar').addEventListener('click', () => { p.remove(); numerar(); limpiar(); });
+      $('paginas').append(p);
+      numerar();
+      return p;
+    }
+
+    /* ---------- Leer y rellenar el formulario ---------- */
+    function leerCarta() {
+      const v = (id) => $(id).value.trim();
+      return {
+        titulo: v('titulo'),
+        indicacion: v('indicacion'),
+        musica: $('musica').checked,
+        desde: v('desde'),
+        etiquetaDesde: v('etiqueta'),
+        pregunta: $('con-cofre').checked ? { texto: v('pregunta'), si: v('si'), no: v('no'), respuesta: v('respuesta') } : null,
+        paginas: [...$('paginas').children].map((p) => {
+          const pagina = {
+            titulo: p.querySelector('.p-titulo').value.trim(),
+            parrafos: p.querySelector('.p-texto').value.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean)
+          };
+          if (p.foto) Object.assign(pagina, { foto: p.foto, pie: p.querySelector('.p-pie').value.trim() });
+          return pagina;
+        })
+      };
+    }
+
+    function rellenar(c) {
+      if (!c || !Array.isArray(c.paginas) || !c.paginas.length) throw new Error('carta no válida');
+      $('titulo').value = c.titulo || '';
+      $('indicacion').value = c.indicacion || '';
+      $('musica').checked = !!c.musica;
+      $('desde').value = c.desde || '';
+      $('etiqueta').value = c.etiquetaDesde || 'Llevamos juntos';
+      $('con-cofre').checked = !!c.pregunta;
+      if (c.pregunta) {
+        $('pregunta').value = c.pregunta.texto;
+        $('si').value = c.pregunta.si;
+        $('no').value = c.pregunta.no;
+        $('respuesta').value = c.pregunta.respuesta;
+      }
+      $('paginas').replaceChildren();
+      c.paginas.forEach((p) => agregarPagina(p));
+      mostrarCofre();
+      limpiar();
+      $('estado').textContent = 'Carta cargada. Haz los cambios y crea el enlace otra vez.';
+    }
+
+    // Los campos ocultos se desactivan para que no bloqueen el formulario
+    function mostrarCofre() {
+      $('cofre').hidden = !$('con-cofre').checked;
+      $('cofre').querySelectorAll('input').forEach((i) => { i.disabled = $('cofre').hidden; });
+    }
+
+    /* ---------- Crear enlace ---------- */
+    function crearId(titulo) {
+      const nombre = titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-$/, '');
+      const azar = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
+      return `${nombre || 'carta'}-${azar}`;
+    }
+
+    function direccion() {
+      const sitio = $('sitio').value.trim();
+      if (!sitio) return new URL('index.html', location.href);
+      const url = new URL(sitio);
+      url.search = url.hash = '';
+      if (!/\/$|\.html$/.test(url.pathname)) url.pathname += '/';
+      return url;
+    }
+
+    function codificar(carta) {
+      const binario = Array.from(new TextEncoder().encode(JSON.stringify(carta)), (b) => String.fromCharCode(b)).join('');
+      return btoa(binario).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    const crearArchivo = (carta) => `cargarCarta(${JSON.stringify(carta)});\n`;
+    const leerArchivo = (texto) => JSON.parse(texto.slice(texto.indexOf('(') + 1, texto.lastIndexOf(')')));
+
+    function listo() {
+      if (fotosCargando) { $('estado').textContent = 'Espera un momento: se está preparando la foto.'; return false; }
+      return $('formulario').reportValidity();
+    }
+
+    $('formulario').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!listo()) return;
+      const carta = leerCarta();
+      const url = direccion();
+      let mensaje = '';
+      if (idCarta || carta.paginas.some((p) => p.foto)) {
+        idCarta = idCarta || crearId(carta.titulo);
+        url.searchParams.set('c', idCarta);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([crearArchivo({ id: idCarta, ...carta })], { type: 'text/javascript' }));
+        a.download = `${idCarta}.js`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        mensaje = ` Se descargó ${idCarta}.js: muévelo a la carpeta "cartas" y vuelve a publicar tu página antes de enviar el enlace.`;
+      } else {
+        url.hash = codificar(carta);
+      }
+      $('enlace').value = url.href;
+      $('resultado').hidden = false;
+      if (url.protocol === 'file:') mensaje += ' Este enlace solo funciona en esta computadora: escribe arriba la dirección de tu página publicada.';
+      $('estado').textContent = 'Enlace creado.' + mensaje;
+      try {
+        await navigator.clipboard.writeText(url.href);
+        mensaje = 'Enlace copiado.' + mensaje;
+      } catch {
+        $('enlace').select();
+        mensaje = 'Copia el enlace con Ctrl+C.' + mensaje;
+      }
+      $('estado').textContent = mensaje;
+    });
+
+    /* ---------- Vista previa ---------- */
+    $('ver').addEventListener('click', () => {
+      if (listo()) vista = window.open('index.html?vista', '_blank');
+    });
+    window.addEventListener('message', (e) => {
+      if (vista && e.source === vista && e.data === 'carta-lista') vista.postMessage({ carta: leerCarta() }, '*');
+    });
+
+    /* ---------- Corregir una carta ---------- */
+    $('abrir-archivo').addEventListener('change', async (e) => {
+      const archivo = e.target.files[0];
+      if (!archivo) return;
+      try {
+        const carta = leerArchivo(await archivo.text());
+        rellenar(carta);
+        idCarta = /^[a-z0-9-]+$/.test(carta.id) ? carta.id : '';
+      } catch {
+        alert('Ese archivo no es una carta válida.');
+      }
+      e.target.value = '';
+    });
+    $('abrir-enlace').addEventListener('change', (e) => {
+      if (!e.target.value.trim()) return;
+      try {
+        const base64 = new URL(e.target.value.trim()).hash.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+        rellenar(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)))));
+        idCarta = '';
+      } catch {
+        alert('Ese enlace no contiene una carta. Si tiene fotos, abre su archivo.');
+      }
+      e.target.value = '';
+    });
+
+    $('formulario').addEventListener('input', limpiar);
+    $('agregar').addEventListener('click', () => { limpiar(); agregarPagina().querySelector('input').focus(); });
+    $('con-cofre').addEventListener('change', mostrarCofre);
+    $('sitio').value = localStorage.getItem('sitio-cartas') || '';
+    $('sitio').addEventListener('change', () => localStorage.setItem('sitio-cartas', $('sitio').value.trim()));
+    const hoy = new Date();
+    $('desde').max = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    agregarPagina();
+  </script>
+</body>
+</html>
